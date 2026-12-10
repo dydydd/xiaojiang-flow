@@ -1,0 +1,12 @@
+{
+	"luci-app-xiaojiang": {
+		"description": "小鲸流量卡",
+		"read": {
+			"ubus": { "xiaojiang": [ "flow" ] },
+			"uci": [ "xiaojiang" ]
+		},
+		"write": {
+			"uci": [ "xiaojiang" ]
+		}
+	}
+}
