@@ -13,6 +13,12 @@
 > 本项目通过抓包分析网站自身接口实现，**不是官方项目**。请仅用于查询本人账号，
 > 并保持合理的刷新频率。
 
+<p align="center">
+  <img src="docs/preview.png" alt="OpenWrt LuCI 首页流量卡片" width="900">
+</p>
+
+<p align="center"><sub>OpenWrt 首页卡片 · 7 天视图 · 卡号已脱敏</sub></p>
+
 ## 功能
 
 | 形态 | 功能 |
@@ -125,6 +131,7 @@ GET  /app/client/card/refresh # 触发上游刷新（可选）
 │   ├── files/                 # 安装到路由器的文件
 │   ├── install.sh             # 安装脚本（幂等）
 │   └── uninstall.sh           # 卸载脚本
+├── docs/preview.png           # 首页效果截图
 ├── scripts/build.sh           # 构建 Release 产物
 ├── xj_card.py                 # Python CLI / HTTP 服务
 └── .github/workflows/         # CI 与 Release 流水线

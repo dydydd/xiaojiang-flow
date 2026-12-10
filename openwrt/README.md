@@ -11,6 +11,10 @@
 插件不依赖 `curl`，由 ucode 直接通过 socket 请求接口；采集结果写入
 `/tmp/xj-flow.json`，LuCI 通过 `xiaojiang.flow` ubus 方法读取。
 
+<p align="center">
+  <img src="../docs/preview.png" alt="LuCI 首页流量卡片" width="900">
+</p>
+
 ## 兼容性
 
 - OpenWrt 23.05+ / 24.10+ / 25.x
