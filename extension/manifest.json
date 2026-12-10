@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "小鲸流量助手",
+  "version": "1.0.0",
+  "description": "在 xj.mywuliankj.cn 页面显示已用流量、剩余流量和总流量。",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://xj.mywuliankj.cn/*",
+    "https://xj.mywuliankj.cn/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://xj.mywuliankj.cn/*",
+        "https://xj.mywuliankj.cn/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

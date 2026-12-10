@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify tag matches extension version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(python3 -c "import json; print(json.load(open('extension/manifest.json'))['version'])")
+          echo "tag=$tag extension=$version"
+          test "$tag" = "$version"
+
+      - name: Build
+        run: ./scripts/build.sh
+
+      - name: Show checksums
+        run: cat dist/SHA256SUMS
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          append_body: true
+          body: |
+            ## 安装
+
+            **OpenWrt / LuCI**
+
+            ```sh
+            tar -C /tmp -xzf xiaojiang-openwrt.tar.gz
+            sh /tmp/xiaojiang/install.sh
+            ```
+
+            **Chrome / Edge**
+
+            下载 `xiaojiang-extension.zip`，解压后在 `chrome://extensions` 开启开发者模式并加载。
+
+            ## 校验
+
+            下载 `SHA256SUMS` 后执行：
+
+            ```sh
+            sha256sum -c SHA256SUMS
+            ```
+
+            详细说明见 [README](https://github.com/dydydd/xiaojiang-flow#readme)。
+          files: |
+            dist/xiaojiang-openwrt.tar.gz
+            dist/xiaojiang-extension.zip
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true

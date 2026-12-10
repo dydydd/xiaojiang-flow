@@ -1,0 +1,279 @@
+#!/usr/bin/env ucode
+'use strict';
+
+import * as fs from 'fs';
+import * as socket from 'socket';
+import * as uci from 'uci';
+
+const CACHE = '/tmp/xj-flow.json';
+const SESSION = '/tmp/xj-flow-session';
+const MAX_BODY = 1024 * 1024;
+
+const cursor = uci.cursor();
+
+function cfg(name, fallback) {
+	let value = cursor.get('xiaojiang', 'main', name);
+	return (value == null || value == '') ? fallback : value;
+}
+
+function fail(message) {
+	let previous = null;
+	try { previous = json(fs.readfile(CACHE)); } catch (e) { }
+
+	let out = (type(previous) == 'object') ? previous : {};
+	out.ok = false;
+	out.stale = true;
+	out.error = message;
+
+	fs.writefile(CACHE + '.tmp', sprintf('%J', out));
+	fs.rename(CACHE + '.tmp', CACHE);
+	print('xj-flow: ' + message + '\n');
+	exit(1);
+}
+
+function parseBase(base) {
+	if (substr(base, 0, 7) != 'http://')
+		die('仅支持 http:// 地址');
+
+	let rest = substr(base, 7);
+	let slash = index(rest, '/');
+	if (slash >= 0)
+		rest = substr(rest, 0, slash);
+
+	let colon = index(rest, ':');
+	let host = rest;
+	let port = 80;
+
+	if (colon >= 0) {
+		host = substr(rest, 0, colon);
+		port = int(substr(rest, colon + 1));
+	}
+
+	return { host: host, port: port };
+}
+
+const net = parseBase(cfg('base', 'http://xj.mywuliankj.cn'));
+
+function http(method, path, body, cookie) {
+	let lines = [
+		method + ' ' + path + ' HTTP/1.1',
+		'Host: ' + net.host,
+		'User-Agent: Mozilla/5.0 (Linux; OpenWrt) AppleWebKit/537.36',
+		'Accept: application/json, text/plain, */*',
+		'Connection: close'
+	];
+
+	if (body != null) {
+		push(lines, 'Content-Type: application/x-www-form-urlencoded; charset=UTF-8');
+		push(lines, 'Content-Length: ' + length(body));
+	}
+	if (cookie)
+		push(lines, 'Cookie: ' + cookie);
+
+	let raw = join('\r\n', lines) + '\r\n\r\n' + (body || '');
+	let addrs = socket.addrinfo(net.host, net.port, { socktype: socket.SOCK_STREAM });
+	let conn = null, last_error = null;
+
+	for (let i = 0; i < length(addrs); i++) {
+		try {
+			conn = socket.connect(addrs[i].addr, net.port);
+			break;
+		}
+		catch (e) {
+			last_error = e;
+		}
+	}
+
+	if (!conn)
+		die('连接失败: ' + last_error);
+
+	try {
+		conn.setopt(socket.SOL_SOCKET, socket.SO_RCVTIMEO, { sec: 15, usec: 0 });
+		conn.setopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, { sec: 15, usec: 0 });
+	}
+	catch (e) { }
+
+	conn.send(raw);
+
+	let buf = '';
+	while (length(buf) < MAX_BODY) {
+		let chunk = conn.recv(8192);
+		if (!chunk)
+			break;
+		buf += chunk;
+	}
+	conn.close();
+
+	let pos = index(buf, '\r\n\r\n');
+	if (pos < 0)
+		die('响应格式错误');
+
+	let head = substr(buf, 0, pos);
+	let payload = substr(buf, pos + 4);
+
+	if (index(lc(head), 'transfer-encoding: chunked') >= 0) {
+		let out = '';
+		let rest = payload;
+
+		while (true) {
+			let eol = index(rest, '\r\n');
+			if (eol < 0)
+				break;
+
+			let size = int(substr(rest, 0, eol), 16);
+			if (size <= 0)
+				break;
+
+			out += substr(rest, eol + 2, size);
+			rest = substr(rest, eol + 2 + size + 2);
+		}
+		payload = out;
+	}
+
+	let status = match(head, /^HTTP\/1\.[01] (\d+)/);
+	return { status: status ? int(status[1]) : 0, head: head, body: payload };
+}
+
+function api(path, cookie) {
+	let response = http('GET', path, null, cookie);
+	let data;
+
+	try { data = json(response.body); }
+	catch (e) { die('接口返回非 JSON: ' + substr(response.body, 0, 120)); }
+
+	return data;
+}
+
+function login() {
+	let card = cfg('card', '');
+	let verify = cfg('verify', '');
+
+	if (card == '' || verify == '')
+		die('未配置卡号或校验值');
+
+	let body = 'card=' + card + '&verify=' + verify;
+	let response = http('POST', '/app/card/login', body, null);
+	let data;
+
+	try { data = json(response.body); }
+	catch (e) { die('登录返回非 JSON'); }
+
+	if (data.code != 0)
+		die('登录失败: ' + (data.msg || data.code));
+
+	let m = match(response.head, /APPLICATION_SESSION_NAME=([^;]+)/);
+	if (!m)
+		die('登录成功但未获取到会话 Cookie');
+
+	let session = {
+		cookie: 'APPLICATION_SESSION_NAME=' + trim(m[1]),
+		plan: data.data ? data.data.name : null
+	};
+
+	fs.writefile(SESSION + '.tmp', sprintf('%J', session));
+	fs.rename(SESSION + '.tmp', SESSION);
+	return session;
+}
+
+function session() {
+	try {
+		let stored = json(fs.readfile(SESSION));
+		if (type(stored) == 'object' && stored.cookie)
+			return stored;
+	}
+	catch (e) { }
+
+	return login();
+}
+
+function fmtDay(value) {
+	let s = '' + value;
+	if (length(s) != 8)
+		return s;
+	return substr(s, 0, 4) + '-' + substr(s, 4, 2) + '-' + substr(s, 6, 2);
+}
+
+function num(value, fallback) {
+	let t = type(value);
+	return (t == 'int' || t == 'double') ? value : fallback;
+}
+
+function refresh() {
+	let state = session();
+	let info = api('/app/client/card/get', state.cookie);
+
+	if (info.code == 14 || info.code == 27) {
+		state = login();
+		info = api('/app/client/card/get', state.cookie);
+	}
+
+	if (info.code != 0)
+		die('读取卡信息失败: ' + (info.msg || info.code));
+
+	let card = info.data || {};
+	let used = num(card.used, 0);
+	let free = (card.free == null) ? -1 : num(card.free, -1);
+	let total = (free < 0) ? 0 : used + free;
+
+	let history_size = 31;
+
+	let now = localtime(time());
+	let today_key = now.year * 10000 + now.mon * 100 + now.mday;
+	let today = 0;
+	let history = [];
+	let warning = '';
+
+	try {
+		let daily = api('/app/client/card/daily/dosage/get/list?page=1&size=' + history_size +
+			'&addTime=&endTime=', state.cookie);
+
+		if (daily.code != 0)
+			warning = 'daily: ' + (daily.msg || daily.code);
+		else if (daily.data && type(daily.data.list) == 'array') {
+			for (let i = 0; i < length(daily.data.list); i++) {
+				let row = daily.data.list[i];
+				let used_mb = num(row.used, 0);
+				push(history, { date: fmtDay(row.time), used_mb: used_mb });
+				if (int(row.time) == today_key)
+					today = used_mb;
+			}
+		}
+	}
+	catch (e) {
+		warning = 'daily: ' + e;
+	}
+
+	let out = {
+		ok: true,
+		card: card.card || cfg('card', ''),
+		plan: state.plan || '',
+		used_mb: used,
+		free_mb: free,
+		total_mb: total,
+		today_mb: today,
+		days: history,
+		default_range: int(cfg('range', '7')),
+		state: num(card.state, -1),
+		updated: card.flowRefreshTime || '',
+		expiry: card.expirationTime || '',
+		fetched_at: time(),
+		error: warning
+	};
+
+	fs.writefile(CACHE + '.tmp', sprintf('%J', out));
+	fs.rename(CACHE + '.tmp', CACHE);
+}
+
+let command = (length(ARGV) > 0) ? ARGV[0] : 'refresh';
+
+if (command == 'print') {
+	try { print(fs.readfile(CACHE)); }
+	catch (e) { die('暂无缓存数据'); }
+}
+else if (command == 'refresh') {
+	try { refresh(); }
+	catch (e) { fail('' + e); }
+}
+else {
+	die('用法: xj-flow [refresh|print]');
+}

@@ -1,0 +1,10 @@
+{
+	"admin/services/xiaojiang": {
+		"title": "小鲸流量",
+		"order": 95,
+		"action": {
+			"type": "view",
+			"path": "xiaojiang/overview"
+		}
+	}
+}

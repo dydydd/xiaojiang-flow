@@ -1,0 +1,8 @@
+
+config xiaojiang 'main'
+	option enabled '0'
+	option card ''
+	option verify ''
+	option base 'http://xj.mywuliankj.cn'
+	option interval '60'
+	option range '7'
