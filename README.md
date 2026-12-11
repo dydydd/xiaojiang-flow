@@ -129,6 +129,7 @@ GET  /app/client/card/refresh # 触发上游刷新（可选）
 .
 ├── openwrt/
 │   ├── files/                 # 安装到路由器的文件
+│   ├── extras/                # 可选组件（uhttpd 看门狗）
 │   ├── install.sh             # 安装脚本（幂等）
 │   └── uninstall.sh           # 卸载脚本
 ├── docs/preview.png           # 首页效果截图
@@ -147,6 +148,9 @@ GET  /app/client/card/refresh # 触发上游刷新（可选）
 
 - `xiaojiang-openwrt.tar.gz`
 - `SHA256SUMS`
+
+如果路由器长时间运行后 LuCI 偶发打不开，可选用 `openwrt/extras/uhttpd-watchdog`，
+详见该目录下的 `README.md`。
 
 ## 发布
 

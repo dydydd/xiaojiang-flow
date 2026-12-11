@@ -2,6 +2,12 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/)。
 
+## [1.0.1] - 2026-12-11
+
+### Added
+
+- 可选组件 `openwrt/extras/uhttpd-watchdog`：检测 uhttpd 连接槽耗尽或健康检查失败后自动重启，附带更宽松的 uhttpd 上限配置。
+
 ## [1.0.0] - 2026-12-10
 
 首个开源版本。
