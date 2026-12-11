@@ -1,0 +1,46 @@
+#!/bin/sh
+# shellcheck shell=sh
+
+INTERVAL="${UHTTPD_WATCHDOG_INTERVAL:-30}"
+FAIL_LIMIT="${UHTTPD_WATCHDOG_FAILS:-2}"
+FD_LIMIT="${UHTTPD_WATCHDOG_FD_LIMIT:-400}"
+CHECK_URL="${UHTTPD_WATCHDOG_URL:-http://127.0.0.1/luci-static/resources/luci.js}"
+
+fails=0
+
+log() {
+	logger -t uhttpd-watchdog "$*"
+}
+
+restart_uhttpd() {
+	log "restarting uhttpd: $1"
+	/etc/init.d/uhttpd restart >/dev/null 2>&1 || log "uhttpd restart command failed"
+	sleep 5
+	fails=0
+}
+
+while :; do
+	pid="$(pidof uhttpd | awk '{print $1}')"
+
+	if [ -z "$pid" ]; then
+		restart_uhttpd "process not running"
+	else
+		# shellcheck disable=SC2012
+		fds="$(ls "/proc/$pid/fd" 2>/dev/null | wc -l)"
+
+		if [ "${fds:-0}" -ge "$FD_LIMIT" ]; then
+			restart_uhttpd "fd count ${fds} >= ${FD_LIMIT}"
+		elif uclient-fetch -q -T 5 -O /dev/null "$CHECK_URL" >/dev/null 2>&1; then
+			fails=0
+		else
+			fails=$((fails + 1))
+			log "health check failed (${fails}/${FAIL_LIMIT})"
+
+			if [ "$fails" -ge "$FAIL_LIMIT" ]; then
+				restart_uhttpd "health check failed ${fails} times"
+			fi
+		fi
+	fi
+
+	sleep "$INTERVAL"
+done

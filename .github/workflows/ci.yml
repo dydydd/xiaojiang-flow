@@ -45,12 +45,27 @@ jobs:
           sh -n openwrt/install.sh
           sh -n openwrt/uninstall.sh
           sh -n openwrt/files/etc/init.d/xiaojiang
+          sh -n openwrt/extras/uhttpd-watchdog/install.sh
+          sh -n openwrt/extras/uhttpd-watchdog/tune-uhttpd.sh
+          sh -n openwrt/extras/uhttpd-watchdog/uninstall.sh
+          sh -n openwrt/extras/uhttpd-watchdog/files/usr/bin/uhttpd-watchdog
+          sh -n openwrt/extras/uhttpd-watchdog/files/etc/init.d/uhttpd-watchdog
 
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
 
       - name: Shellcheck
-        run: shellcheck -S error scripts/build.sh openwrt/install.sh openwrt/uninstall.sh openwrt/files/etc/init.d/xiaojiang
+        run: |
+          shellcheck -S error \
+            scripts/build.sh \
+            openwrt/install.sh \
+            openwrt/uninstall.sh \
+            openwrt/files/etc/init.d/xiaojiang \
+            openwrt/extras/uhttpd-watchdog/install.sh \
+            openwrt/extras/uhttpd-watchdog/tune-uhttpd.sh \
+            openwrt/extras/uhttpd-watchdog/uninstall.sh \
+            openwrt/extras/uhttpd-watchdog/files/usr/bin/uhttpd-watchdog \
+            openwrt/extras/uhttpd-watchdog/files/etc/init.d/uhttpd-watchdog
 
       - name: Validate JSON
         run: |
